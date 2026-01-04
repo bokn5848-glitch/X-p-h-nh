@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Game Xếp Khối</title>
+<style>
+body{
+    background:#222;
+    color:white;
+    text-align:center;
+    font-family:Arial;
+}
+canvas{
+    background:black;
+    margin-top:20px;
+    border:3px solid white;
+}
+</style>
+</head>
+<body>
+
+<h2>🎮 Game Xếp Khối</h2>
+<p>⬅️ ➡️ ⬇️ ⬆️ để chơi</p>
+<canvas id="game" width="240" height="400"></canvas>
+<p>Điểm: <span id="score">0</span></p>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const size = 20;
+const rows = 20;
+const cols = 12;
+let score = 0;
+
+// ===== ÂM THANH =====
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playSound(freq, time){
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type = "square";
+    osc.frequency.value = freq;
+    gain.gain.value = 0.1;
+    osc.start();
+    osc.stop(audioCtx.currentTime + time);
+}
+
+// ===== BẢNG =====
+let board = Array.from({length:rows},()=>Array(cols).fill(0));
+
+// ===== KHỐI + MÀU =====
+const pieces = [
+ {shape:[[1,1,1,1]], color:"cyan"},
+ {shape:[[1,1],[1,1]], color:"yellow"},
+ {shape:[[0,1,0],[1,1,1]], color:"purple"},
+ {shape:[[1,0,0],[1,1,1]], color:"blue"},
+ {shape:[[0,0,1],[1,1,1]], color:"orange"}
+];
+
+let piece = newPiece();
+
+function newPiece(){
+    const p = pieces[Math.floor(Math.random()*pieces.length)];
+    return {
+        shape: p.shape.map(r=>[...r]),
+        color: p.color,
+        x: 4,
+        y: 0
+    };
+}
+
+// ===== VẼ =====
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    board.forEach((row,y)=>{
+        row.forEach((cell,x)=>{
+            if(cell){
+                ctx.fillStyle = cell;
+                ctx.fillRect(x*size,y*size,size,size);
+            }
+        });
+    });
+
+    piece.shape.forEach((row,y)=>{
+        row.forEach((v,x)=>{
+            if(v){
+                ctx.fillStyle = piece.color;
+                ctx.fillRect((piece.x+x)*size,(piece.y+y)*size,size,size);
+            }
+        });
+    });
+}
+
+// ===== VA CHẠM =====
+function collide(){
+    return piece.shape.some((row,y)=>
+        row.some((v,x)=>{
+            if(!v) return false;
+            let nx = piece.x + x;
+            let ny = piece.y + y;
+            return ny>=rows || nx<0 || nx>=cols || board[ny][nx];
+        })
+    );
+}
+
+// ===== GỘP KHỐI =====
+function merge(){
+    piece.shape.forEach((row,y)=>{
+        row.forEach((v,x)=>{
+            if(v) board[piece.y+y][piece.x+x] = piece.color;
+        });
+    });
+    playSound(200,0.05); // âm chạm
+}
+
+// ===== XÓA HÀNG =====
+function clearLines(){
+    let cleared = 0;
+    board = board.filter(r=>{
+        if(r.every(c=>c)){
+            cleared++;
+            return false;
+        }
+        return true;
+    });
+
+    while(board.length < rows){
+        board.unshift(Array(cols).fill(0));
+    }
+
+    if(cleared>0){
+        score += cleared * 10;
+        document.getElementById("score").innerText = score;
+        playSound(600,0.15); // âm xóa hàng
+    }
+}
+
+// ===== XOAY =====
+function rotate(){
+    const old = piece.shape;
+    piece.shape = piece.shape[0].map((_,i)=>piece.shape.map(r=>r[i]).reverse());
+    if(collide()) piece.shape = old;
+}
+
+// ===== ĐIỀU KHIỂN =====
+document.addEventListener("keydown",e=>{
+    if(audioCtx.state==="suspended") audioCtx.resume();
+
+    if(e.key==="ArrowLeft"){piece.x--; if(collide()) piece.x++;}
+    if(e.key==="ArrowRight"){piece.x++; if(collide()) piece.x--;}
+    if(e.key==="ArrowDown"){drop();}
+    if(e.key==="ArrowUp"){rotate();}
+});
+
+// ===== RƠI =====
+function drop(){
+    piece.y++;
+    if(collide()){
+        piece.y--;
+        merge();
+        clearLines();
+        piece = newPiece();
+        if(collide()){
+            playSound(100,0.5); // game over
+            alert("💀 Game Over! Điểm: " + score);
+            location.reload();
+        }
+    }
+}
+
+// ===== VÒNG LẶP =====
+setInterval(()=>{
+    drop();
+    draw();
+},500);
+</script>
+
+</body>
+</html>
